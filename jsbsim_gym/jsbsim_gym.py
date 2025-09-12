@@ -94,6 +94,48 @@ class JSBSimEnv(gym.Env):
         self.simulation.set_property_value('ic/u-fps', 900.)
         self.simulation.set_property_value('ic/h-sl-ft', 5000)
 
+    # -----------------------------
+    # ÖDÜL / CEZA FONKSİYONLARI
+    # -----------------------------
+    def _reward_close_and_stable(self, roll, dist_to_goal):
+        """
+        Hem hedefe 100 m yakın hem de  roll uygunsa  ödül ver:
+        - Şart: dist_to_goal <= 100.0 ve -0.1 <= roll <= 0.1
+        - Ödül: +10.0
+        """
+        if dist_to_goal <= 100.0 and -0.1 <= roll <= 0.1:
+            return 10.0
+        return 0.0
+
+    def _check_crash(self):
+        """
+        Zemine çarpma kontrolü:
+        - Şart: irtifa (self.state[2]) < 10
+        - Ceza: reward = -10.0, terminated = True
+        """
+        if self.state[2] < 10:
+            return True, -10.0
+        return False, 0.0
+
+    def _check_goal(self):
+        """
+        Hedefe ulaşma kontrolü:
+        - Şart: XY < self.dg ve |Z farkı| < self.dg
+        - Ödül: reward = +10.0, terminated = True
+        """
+        if (np.linalg.norm(self.state[:2] - self.goal[:2]) < self.dg
+            and abs(self.state[2] - self.goal[2]) < self.dg):
+            return True, 10.0
+        return False, 0.0
+
+    def _tick_timeout(self):
+        """
+        Zaman aşımı (truncation) kontrolü:
+        - step_count >= max_steps ise truncated = True
+        """
+        self.step_count += 1
+        return self.step_count >= self.max_steps
+
     def step(self, action):
         roll_cmd, pitch_cmd, yaw_cmd, throttle = action
         #İnputlar
@@ -117,35 +159,26 @@ class JSBSimEnv(gym.Env):
         terminated = False
         truncated = False
      
-        # hedef doğrultusunun (bearing) derecesi
-
         # roll (phi, rad)
         roll = self.state[9]
-
-       # Hedef ile mesafe (XY ve Z dahil 3D mesafe)
+        # Hedef ile mesafe (XY ve Z dahil 3D mesafe)
         dist_to_goal = np.linalg.norm(self.state[:3] - self.goal[:3])
 
-        # Hem roll uygun hem de hedefe 100m yakınsa ödül ver
-        if dist_to_goal <= 100.0:
-       
-            if -0.1 <= roll <= 0.1:
-                reward += 10.0
-                
-      
-        # Zemine çarpma
-        if self.state[2] < 10:
-            reward = -10.0
-            terminated = True
-            
-        # Hedefe ulaşma
-        if (np.linalg.norm(self.state[:2] - self.goal[:2]) < self.dg and abs(self.state[2] - self.goal[2]) < self.dg):
-            reward = 10.0
+        # --- ÖDÜL/CEZA: fonksiyon çağrıları (DAVRANIŞ AYNI) ---
+        reward += self._reward_close_and_stable(roll, dist_to_goal)
+
+        crashed, crash_reward = self._check_crash()
+        if crashed:
+            reward = crash_reward
             terminated = True
 
-        # Zaman aşımı
-        self.step_count += 1
-        if self.step_count >= self.max_steps:
-            truncated = True
+        reached, goal_reward = self._check_goal()
+        if reached:
+            reward = goal_reward
+            terminated = True
+
+        truncated = self._tick_timeout()
+
         # (isteğe bağlı) son durumu sakla
         self.lat_rad = self.simulation.get_property_value("position/lat-gc-rad")
         self.lon_rad = self.simulation.get_property_value("position/long-gc-rad")
