@@ -1,12 +1,20 @@
-numpy==1.26
-scipy
-matplotlib
-jsbsim
-moderngl
-pygame
-gym==0.21
-torch
-tensorboard
-stable-baselines3==1.8
-imageio
-imageio-ffmpeg
+
+# env kurulumu python3.10 -m venv venv
+
+--extra-index-url https://download.pytorch.org/whl/cu117
+
+# PyTorch CUDA 11.7 paketleri
+torch==1.13.1+cu117
+torchvision==0.14.1+cu117
+torchaudio==0.13.1
+
+# RL, simülasyon ve görselleştirme
+gymnasium==0.28.1
+pygame==2.6.1
+moderngl==5.12.0
+jsbsim==1.2.3
+stable-baselines3==2.0.0
+
+# Yardımcı kütüphaneler
+imageio==2.37.0
+tensorboard==2.20.0
